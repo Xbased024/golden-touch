@@ -128,32 +128,32 @@
         <div>
           <form class="form" id="request-form" novalidate>
             <div>
-              <p class="picked" id="picked" aria-live="polite">Pick a day on the calendar</p>
+              <p class="picked" id="picked" aria-live="polite">Pick a day on the calendar <span class="need">(required)</span></p>
               <p class="error" id="day-error" role="alert" hidden>Pick an open day first.</p>
             </div>
             <fieldset class="choice">
-              <legend>What are we cleaning?</legend>
+              <legend>What are we cleaning? <span class="need">(required)</span></legend>
               <label><input type="radio" name="place" value="Home" checked>Home</label>
               <label><input type="radio" name="place" value="Business">Business</label>
             </fieldset>
             <div class="row" id="business-fields" hidden>
-              <div class="field"><label for="business">Business name</label><input id="business" name="business" autocomplete="organization" aria-describedby="business-error"><p class="error" id="business-error" hidden></p></div>
-              <div class="field"><label for="size">Size</label><select id="size" name="size"><option>Not sure</option><option>Small, a few rooms</option><option>Medium, one floor</option><option>Large, several floors</option></select></div>
+              <div class="field"><label for="business">Business name <span class="need">(required)</span></label><input id="business" name="business" required autocomplete="organization" aria-describedby="business-error"><p class="error" id="business-error" hidden></p></div>
+              <div class="field"><label for="size">Size <span class="need">(optional)</span></label><select id="size" name="size"><option>Not sure</option><option>Small, a few rooms</option><option>Medium, one floor</option><option>Large, several floors</option></select></div>
             </div>
             <div class="row">
-              <div class="field"><label for="name">Name</label><input id="name" name="name" autocomplete="name" aria-describedby="name-error"><p class="error" id="name-error" hidden></p></div>
-              <div class="field"><label for="phone">Phone</label><input id="phone" name="phone" type="tel" autocomplete="tel" aria-describedby="phone-error"><p class="error" id="phone-error" hidden></p></div>
+              <div class="field"><label for="name">Name <span class="need">(required)</span></label><input id="name" name="name" required autocomplete="name" aria-describedby="name-error"><p class="error" id="name-error" hidden></p></div>
+              <div class="field"><label for="phone">Phone <span class="need">(required)</span></label><input id="phone" name="phone" required type="tel" autocomplete="tel" aria-describedby="phone-error"><p class="error" id="phone-error" hidden></p></div>
             </div>
             <div class="row">
-              <div class="field"><label for="address">Address or ZIP code</label><input id="address" name="address" autocomplete="street-address" aria-describedby="address-error"><p class="error" id="address-error" hidden></p></div>
-              <div class="field"><label for="time">Best time</label><select id="time" name="time"><option>Morning</option><option>Afternoon</option><option>Evening</option></select></div>
+              <div class="field field-wide"><label for="address">Address or ZIP code <span class="need">(required)</span></label><input id="address" name="address" required autocomplete="street-address" aria-describedby="address-error"><p class="error" id="address-error" hidden></p></div>
+              <div class="field"><label for="time">Best time <span class="need">(optional)</span></label><select id="time" name="time"><option>Any time</option><option>Morning</option><option>Afternoon</option><option>Evening</option></select></div>
             </div>
             <fieldset class="choice">
-              <legend>How should we reach you?</legend>
+              <legend>How should we reach you? <span class="need">(required)</span></legend>
               <label><input type="radio" name="reach" value="Text" checked>Text me</label>
               <label><input type="radio" name="reach" value="Call">Call me</label>
             </fieldset>
-            <div class="field"><label for="notes">Anything we should know?</label><textarea id="notes" name="notes" rows="2"></textarea></div>
+            <div class="field"><label for="notes">Anything we should know? <span class="need">(optional)</span></label><textarea id="notes" name="notes" rows="2"></textarea></div>
             <div class="trap" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
             <button class="btn btn-gold" id="send" type="submit">Request this day</button>
             <p class="error" id="send-error" role="alert" hidden>Your request didn't go through. Try again, or call or text us at <span data-phone>(555) 010-0199</span>.</p>
