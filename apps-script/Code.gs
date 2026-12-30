@@ -42,9 +42,11 @@ function doPost(e) {
   try {
     const cache = CacheService.getScriptCache();
 
-    // Same phone and day again within 10 minutes: already saved, so don't save it twice
-    const repeatKey = "seen-" + request.phone + "-" + request.day;
-    if (cache.get(repeatKey)) return reply({ ok: true });
+    // The website sends the same key when a customer edits a request they just sent
+    const memory = "request-" + checked.key;
+    const contents = JSON.stringify(request);
+    const before = JSON.parse(cache.get(memory) || "null");
+    if (before && before.contents === contents) return reply({ ok: true }); // double tap, already saved
 
     if (bookedDays().indexOf(request.day) !== -1) return reply({ ok: false, error: "booked" });
 
@@ -52,14 +54,16 @@ function doPost(e) {
     const count = Number(cache.get(hourKey) || 0);
     if (count >= MAX_REQUESTS_PER_HOUR) return reply({ ok: false, error: "busy" });
 
-    request.id = newId();
-    const row = saveRequest(request);
+    // An edit updates the same row, unless the owner has already acted on it
+    const oldRow = before ? openRow(before.id) : 0;
+    request.id = oldRow ? before.id : newId();
+    const row = saveRequest(request, oldRow);
     cache.put(hourKey, String(count + 1), 3700);
-    cache.put(repeatKey, "1", 600);
+    cache.put(memory, JSON.stringify({ id: request.id, contents: contents }), 21600);
 
     // The request is safe in the Sheet by now, so an email problem must not show the customer an error
     try {
-      sendAlert(request);
+      sendAlert(request, Boolean(oldRow));
     } catch (err) {
       console.error(err);
       setCell(row, "Owner notes", "The email alert for this request did not send.");
@@ -117,7 +121,9 @@ function checkRequest(input) {
   const last = new Date(Date.UTC(+today.slice(0, 4), +today.slice(5, 7) + MONTHS_AHEAD, 0)).toISOString().slice(0, 10);
   if (request.day <= today || request.day > last) return bad("day");
 
-  return { request: request };
+  const key = text("key", 64);
+  if (!/^[\w-]{8,64}$/.test(key)) return bad("key");
+  return { request: request, key: key };
 }
 
 /** Every date in the Calendar tab from today on, as 2027-01-05. Dates only, nothing else. */
@@ -136,8 +142,21 @@ function bookedDays() {
   return Object.keys(days).sort();
 }
 
-/** Adds the request to the first empty row of the Requests tab, matching columns by their header. */
-function saveRequest(request) {
+/** The row of a request that is still New, or 0. */
+function openRow(id) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Requests");
+  if (sheet.getLastRow() < 2) return 0;
+  const count = sheet.getLastRow() - 1;
+  const ids = sheet.getRange(2, columnOf(sheet, "ID"), count, 1).getValues();
+  const statuses = sheet.getRange(2, columnOf(sheet, "Status"), count, 1).getValues();
+  for (let i = 0; i < count; i++) {
+    if (ids[i][0] === id) return statuses[i][0] === "New" ? i + 2 : 0;
+  }
+  return 0;
+}
+
+/** Writes the request to the Requests tab, matching columns by their header. Without a row, adds a new one. */
+function saveRequest(request, oldRow) {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Requests");
   const values = {
     "Received": Utilities.formatDate(new Date(), TIME_ZONE, "yyyy-MM-dd HH:mm:ss"),
@@ -154,13 +173,19 @@ function saveRequest(request) {
     "Best time": request.time,
     "Customer notes": plain(request.notes),
   };
-  const row = sheet.getLastRow() + 1;
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  if (oldRow) {
+    // Only the customer's own columns change, so the owner's notes stay
+    headers.forEach((h, i) => { if (h in values && h !== "Received") sheet.getRange(oldRow, i + 1).setValue(values[h]); });
+    return oldRow;
+  }
+  const row = sheet.getLastRow() + 1;
   sheet.getRange(row, 1, 1, headers.length).setValues([headers.map((h) => (h in values ? values[h] : ""))]);
   return row;
 }
 
-function sendAlert(request) {
+function sendAlert(request, isEdit) {
+  const title = isEdit ? "Changed quote request" : "New quote request";
   const book = SpreadsheetApp.getActiveSpreadsheet();
   const to = setting("Send alerts to");
   if (!to) throw new Error("No alert email in the Settings tab");
@@ -179,7 +204,7 @@ function sendAlert(request) {
   const cell = "padding:8px 12px 8px 0;border-bottom:1px solid #eee3c4;vertical-align:top;";
   const html =
     '<div style="font:16px Arial,sans-serif;color:#2b2416;max-width:520px">' +
-    '<h2 style="margin:0 0 12px">New quote request</h2>' +
+    '<h2 style="margin:0 0 12px">' + title + "</h2>" +
     '<table style="border-collapse:collapse;width:100%">' +
     lines.map((l) => '<tr><td style="' + cell + 'color:#6a624f">' + escapeHtml(l[0]) + '</td><td style="' + cell + '"><b>' +
       escapeHtml(l[1]).replace(/\n/g, "<br>") + "</b></td></tr>").join("") +
@@ -189,7 +214,7 @@ function sendAlert(request) {
     '<p><a href="' + book.getUrl() + '" style="color:#8a6512">Open the Sheet</a> (request ' + request.id + ")</p></div>";
   MailApp.sendEmail({
     to: to,
-    subject: "New quote request: " + request.name + ", " + day,
+    subject: title + ": " + request.name + ", " + day,
     body: lines.map((l) => l[0] + ": " + l[1]).join("\n") + "\n\nOpen the Sheet: " + book.getUrl() + "\nRequest " + request.id,
     htmlBody: html,
     name: "Golden Touch website",

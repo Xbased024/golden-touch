@@ -101,6 +101,8 @@
   // Form
   const form = $("#request-form");
   const done = $("#done");
+  // Lets the Sheet update the same request if someone sends it, then changes it
+  const requestKey = Date.now().toString(36) + "-" + Array.from(crypto.getRandomValues(new Uint32Array(3)), (n) => n.toString(36)).join("");
   function showForm() { form.hidden = false; done.hidden = true; }
 
   $$('input[name="place"]').forEach((r) =>
@@ -148,6 +150,7 @@
     const data = Object.fromEntries(new FormData(form));
     delete data.website;
     data.day = iso(picked);
+    data.key = requestKey;
 
     const button = $("#send");
     const sendError = $("#send-error");
