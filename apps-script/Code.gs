@@ -18,9 +18,10 @@ const CHOICES = {
   size: ["Not sure", "Small, a few rooms", "Medium, one floor", "Large, several floors"],
 };
 
-/** The website asks which days are booked. */
-function doGet() {
+/** The website asks which days are booked. The owner's opener page asks for the public notification key. */
+function doGet(e) {
   try {
+    if (e && e.parameter && e.parameter.push) return reply({ ok: true, key: pushKeys().publicKey });
     return reply({ ok: true, booked: bookedDays() });
   } catch (err) {
     console.error(err);
@@ -88,6 +89,15 @@ function doPost(e) {
       if (!emailed) logCustomerEmail(row, "Received email did not send");
     }
     remember(emailed);
+
+    try {
+      const day = Utilities.formatDate(new Date(request.day + "T12:00:00Z"), "UTC", "EEEE, MMMM d");
+      const who = request.name.slice(0, 60);
+      if (oldRow) notifyPhones(who + " changed their request", day + ". Open the app to see it.");
+      else notifyPhones("New quote request", who + ", " + day);
+    } catch (err) {
+      console.error(err);
+    }
     return reply({ ok: true, emailed: emailed });
   } catch (err) {
     console.error(err);

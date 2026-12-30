@@ -316,7 +316,16 @@ dialog h2 { margin: 0 0 8px; font-size: 25px; overflow-wrap: anywhere; }
   const quietly = () => { if (!document.hidden && !dialog.open) load(true); };
   document.addEventListener("visibilitychange", quietly);
   setInterval(quietly, 120000);
-  load(true);
+  load(true).then(() => google.script.url.getLocation(async (where) => {
+    // The opener page adds this phone's notification address after the #. Nothing is saved without a tap here.
+    const found = /^#?device=([\w-]+)$/.exec(where.hash || "");
+    if (!found || !state) return;
+    let device;
+    try { device = JSON.parse(atob(found[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch { return; }
+    device.phone = (/iPhone|iPad|Android|Windows|Macintosh/.exec(navigator.userAgent) || ["Phone"])[0];
+    try { if (await call("hasDevice", device.endpoint)) return; } catch { return; }
+    if (!dialog.open) ask({ title: "Send notifications to this phone?", text: "You'll get one when someone asks for a quote or changes their request.", ok: "Turn on", go: (v, btn) => save(btn, "saveDevice", device) });
+  }));
 })();
 </script>
 </body>

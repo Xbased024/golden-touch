@@ -33,6 +33,10 @@ Any date on the Calendar tab shows as booked on the site. Setting a request's St
 
 Customers get one email when their request arrives and one when its Status becomes Accepted. The second one runs from a trigger in the script project (Triggers > `emailWhenAccepted`, from spreadsheet, on edit). What was sent is noted in the Customer emails column. Replies go to the first address in Settings.
 
+## Phone notifications
+
+`owner/` asks the phone for permission, the owner app saves the phone in the Sheet's hidden Devices tab, and `apps-script/Push.gs` sends the notification when a request arrives or changes. The private key is created and kept in the script's properties. iPhones only allow this from the Home Screen icon with Open as Web App on.
+
 ## Changing the script
 
 Edit it in the Sheet under Extensions > Apps Script, then Deploy > Manage deployments > Edit > New version. That keeps the same link. Copy the change into `apps-script/` too.
