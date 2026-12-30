@@ -22,6 +22,10 @@ Open `index.html` in a browser. There is nothing to install.
 
 Any date on the Calendar tab shows as booked on the site. Setting a request's Status to Accepted, Booked or Done adds its day there (the Visit date, or the preferred day if that is empty). Any other status takes it off again.
 
+## Customer emails
+
+Customers get one email when their request arrives and one when its Status becomes Accepted. The second one runs from a trigger in the script project (Triggers > `emailWhenAccepted`, from spreadsheet, on edit). What was sent is noted in the Customer emails column. Replies go to the first address in Settings.
+
 ## Changing the script
 
 Edit it in the Sheet under Extensions > Apps Script, then Deploy > Manage deployments > Edit > New version. That keeps the same link. Copy the change into `apps-script/` too.

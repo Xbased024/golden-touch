@@ -1,11 +1,15 @@
 /**
- * Golden Touch: saves quote requests from the website to this Sheet and emails an alert.
+ * Golden Touch: saves quote requests from the website to this Sheet, alerts the owner,
+ * and emails the customer when a request is received and when it is accepted.
  * The website can only do two things here: send a request, and ask which days are booked.
  * It never receives names, phones or addresses.
  */
 const TIME_ZONE = "America/Chicago";
 const MONTHS_AHEAD = 3;          // keep the same as monthsAhead in config.js
 const MAX_REQUESTS_PER_HOUR = 30; // stops a spam flood from filling the Sheet and inbox
+
+const MAX_EMAILS_PER_ADDRESS = 3; // confirmations to one address in 6 hours, so nobody can use the form to flood an inbox
+const SAVE_FOR_ALERTS = 25;       // customer confirmations stop when this few emails are left today, so owner alerts still send
 
 const CHOICES = {
   place: ["Home", "Business"],
@@ -46,7 +50,7 @@ function doPost(e) {
     const memory = "request-" + checked.key;
     const contents = JSON.stringify(request);
     const before = JSON.parse(cache.get(memory) || "null");
-    if (before && before.contents === contents) return reply({ ok: true }); // double tap, already saved
+    if (before && before.contents === contents) return reply({ ok: true, emailed: before.emailed }); // double tap, already saved
 
     if (bookedDays().indexOf(request.day) !== -1) return reply({ ok: false, error: "booked" });
 
@@ -59,7 +63,8 @@ function doPost(e) {
     request.id = oldRow ? before.id : newId();
     const row = saveRequest(request, oldRow);
     cache.put(hourKey, String(count + 1), 3700);
-    cache.put(memory, JSON.stringify({ id: request.id, contents: contents }), 21600);
+    const remember = (emailed) => cache.put(memory, JSON.stringify({ id: request.id, contents: contents, emailed: emailed }), 21600);
+    remember(false);
 
     // The request is safe in the Sheet by now, so an email problem must not show the customer an error
     try {
@@ -68,7 +73,22 @@ function doPost(e) {
       console.error(err);
       setCell(row, "Owner notes", "The email alert for this request did not send.");
     }
-    return reply({ ok: true });
+
+    // Customers hear back on the first send, and again only if a change makes that email wrong
+    let emailed = Boolean(before && before.emailed && oldRow);
+    const old = oldRow ? JSON.parse(before.contents) : null;
+    if (!emailed || ["day", "time", "reach", "phone", "email"].some((k) => old[k] !== request[k])) {
+      try {
+        emailed = sendReceived(request, Boolean(old && before.emailed), cache);
+        if (emailed) logCustomerEmail(row, "Received");
+      } catch (err) {
+        emailed = false;
+        console.error(err);
+      }
+      if (!emailed) logCustomerEmail(row, "Received email did not send");
+    }
+    remember(emailed);
+    return reply({ ok: true, emailed: emailed });
   } catch (err) {
     console.error(err);
     return reply({ ok: false, error: "server" });
@@ -103,6 +123,9 @@ function checkRequest(input) {
   const digits = text("phone", 40).replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
   if (digits.length !== 10) return bad("phone");
   request.phone = digits;
+
+  request.email = text("email", 120);
+  if (!isEmail(request.email)) return bad("email");
 
   if (request.place === "Business") {
     request.business = text("business", 120).replace(/\s+/g, " ");
@@ -164,6 +187,7 @@ function saveRequest(request, oldRow) {
     "Status": "New",
     "Name": plain(request.name),
     "Phone": phoneText(request.phone),
+    "Email": plain(request.email),
     "Contact by": request.reach,
     "Home or business": request.place,
     "Business name": plain(request.business),
@@ -268,6 +292,7 @@ function sendAlert(request, isEdit) {
     ["Best time", request.time],
     ["Name", request.name],
     ["Phone", phoneText(request.phone)],
+    ["Email", request.email],
     ["Contact by", request.reach],
     ["Cleaning", request.place + (request.business ? ": " + request.business + " (" + request.size + ")" : "")],
     ["Address or ZIP", request.address],
@@ -286,6 +311,7 @@ function sendAlert(request, isEdit) {
     '<p><a href="' + book.getUrl() + '" style="color:#8a6512">Open the Sheet</a> (request ' + request.id + ")</p></div>";
   MailApp.sendEmail({
     to: to,
+    replyTo: request.email,
     subject: title + ": " + request.name + ", " + day,
     body: lines.map((l) => l[0] + ": " + l[1]).join("\n") + "\n\nOpen the Sheet: " + book.getUrl() + "\nRequest " + request.id,
     htmlBody: html,
@@ -293,7 +319,141 @@ function sendAlert(request, isEdit) {
   });
 }
 
+/** Tells the customer their request arrived. Returns true if it was sent. */
+function sendReceived(request, isChange, cache) {
+  const addressKey = "mail-" + request.email.toLowerCase();
+  const sent = Number(cache.get(addressKey) || 0);
+  if (sent >= MAX_EMAILS_PER_ADDRESS || MailApp.getRemainingDailyQuota() <= SAVE_FOR_ALERTS) return false;
+  const day = Utilities.formatDate(new Date(request.day + "T12:00:00Z"), "UTC", "EEEE, MMMM d");
+  sendToCustomer(request.email, request.name, {
+    subject: (isChange ? "We updated your request for " : "We got your request for ") + day,
+    heading: isChange ? "We updated your request" : "We got your request",
+    lines: [
+      "Thanks for asking Golden Touch for a quote. We'll " + verb(request.reach) + " you soon to set up the visit.",
+      "Your visit isn't confirmed yet. We'll email you again once it's accepted.",
+    ],
+    details: [["Day you picked", day], ["Best time", request.time], ["We'll " + verb(request.reach), phoneText(request.phone)]],
+  });
+  cache.put(addressKey, String(sent + 1), 21600);
+  return true;
+}
+
+/**
+ * Emails the customer when their request is accepted. Runs from an "On edit" trigger set up under Triggers,
+ * because the built-in onEdit is not allowed to send email. The owner app will call sendAccepted itself.
+ */
+function emailWhenAccepted(e) {
+  const sheet = e.range.getSheet();
+  if (sheet.getName() !== "Requests") return;
+  const status = columnOf(sheet, "Status");
+  const first = e.range.getColumn();
+  if (status < first || status >= first + e.range.getNumColumns()) return;
+  const start = Math.max(e.range.getRow(), 2);
+  const end = Math.min(e.range.getRow() + e.range.getNumRows() - 1, sheet.getLastRow());
+  for (let row = start; row <= end; row++) sendAccepted(row);
+}
+
+/** Sends one "accepted" email per request and day, and notes it in the Customer emails column. */
+function sendAccepted(row) {
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = book.getSheetByName("Requests");
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) throw new Error("Busy, accepted email not sent for row " + row);
+  try {
+    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+    const cells = sheet.getRange(row, 1, 1, headers.length).getValues()[0];
+    const get = (header) => cells[headers.indexOf(header)];
+    if (get("Status") !== "Accepted") return;
+
+    const email = String(get("Email")).trim();
+    if (!isEmail(email)) {
+      book.toast("No email address on this request, so the customer was not emailed.", "Not emailed");
+      return;
+    }
+    const zone = book.getSpreadsheetTimeZone();
+    const date = isDate(get("Visit date")) ? get("Visit date") : get("Preferred day");
+    if (!isDate(date)) return; // the Calendar pop-up already asks for a date
+    const day = Utilities.formatDate(date, zone, "yyyy-MM-dd");
+    if (day < Utilities.formatDate(new Date(), TIME_ZONE, "yyyy-MM-dd")) return;
+
+    const note = "Accepted for " + Utilities.formatDate(date, zone, "MMM d, yyyy");
+    if (String(get("Customer emails")).split("; ").indexOf(note) !== -1) return;
+
+    const longDay = Utilities.formatDate(date, zone, "EEEE, MMMM d");
+    const reach = get("Contact by");
+    try {
+      sendToCustomer(email, String(get("Name")), {
+        subject: "Your quote visit on " + longDay + " is accepted",
+        heading: "Your request is accepted",
+        lines: [
+          "We're planning to come by on " + longDay + ". We'll " + verb(reach) + " you to set the time.",
+          "We'll look at the space and give you a price in person.",
+        ],
+        details: [["Day", longDay], ["Address or ZIP", String(get("Address or ZIP"))], ["We'll " + verb(reach), String(get("Phone"))]],
+      });
+      logCustomerEmail(row, note);
+      book.toast("We emailed " + email + ".", "Customer notified");
+    } catch (err) {
+      console.error(err);
+      logCustomerEmail(row, "Accepted email did not send");
+      book.toast("The email to the customer did not send. Let them know yourself.", "Not emailed");
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** One look for every customer email. Replies go to the owner. */
+function sendToCustomer(to, name, mail) {
+  const hello = greeting(name);
+  const change = "Need to change something? Just reply to this email.";
+  const cell = "padding:8px 12px 8px 0;border-bottom:1px solid #eee3c4;vertical-align:top;";
+  const p = (text) => '<p style="margin:0 0 14px;line-height:1.5">' + escapeHtml(text) + "</p>";
+  MailApp.sendEmail({
+    to: to,
+    replyTo: setting("Send alerts to").split(",")[0].trim(),
+    name: "Golden Touch",
+    subject: mail.subject,
+    body: [hello].concat(mail.lines, mail.details.map((d) => d[0] + ": " + d[1]).join("\n"), change, "Golden Touch").join("\n\n"),
+    htmlBody:
+      '<div style="font:16px Arial,sans-serif;color:#2b2416;max-width:520px">' +
+      '<div style="height:6px;border-radius:999px;background:#e2b13c;margin:0 0 20px"></div>' +
+      '<h2 style="margin:0 0 16px">' + escapeHtml(mail.heading) + "</h2>" +
+      p(hello) + mail.lines.map(p).join("") +
+      '<table style="border-collapse:collapse;width:100%;margin:0 0 18px">' +
+      mail.details.map((d) => '<tr><td style="' + cell + 'color:#6a624f">' + escapeHtml(d[0]) + '</td><td style="' + cell + '"><b>' + escapeHtml(d[1]) + "</b></td></tr>").join("") +
+      "</table>" + p(change) + p("Golden Touch") + "</div>",
+  });
+}
+
+/** Notes what was sent. A problem here never stops a request that is already saved. */
+function logCustomerEmail(row, note) {
+  try {
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Requests");
+    const cell = sheet.getRange(row, columnOf(sheet, "Customer emails"));
+    const before = String(cell.getValue());
+    if (before.split("; ").indexOf(note) === -1) cell.setValue(before ? before + "; " + note : note);
+  } catch (err) {
+    console.error(err);
+  }
+}
+
 /* Small helpers */
+
+/** One plain address only: no spaces, commas or brackets, so it can never become a list of people. */
+function isEmail(value) {
+  return /^[^\s@,;:<>()"\\[\]]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(value) && value.length <= 120;
+}
+
+/** Uses the first name only when it is just a name, so nobody can put a message or link in our emails. */
+function greeting(name) {
+  const first = String(name).trim().split(/\s+/)[0];
+  return /^[\p{L}'’-]{1,20}$/u.test(first) ? "Hi " + first + "," : "Hi,";
+}
+
+function verb(reach) {
+  return reach === "Call" ? "call" : "text";
+}
 
 function reply(data) {
   return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);

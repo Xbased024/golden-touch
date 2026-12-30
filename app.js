@@ -121,6 +121,7 @@
       const n = v.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
       return n.length === 10 ? "" : "Enter a 10-digit phone number.";
     },
+    email: (v) => (/^[^\s@,;:<>()"\\[\]]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(v) ? "" : "Enter your email, like name@example.com."),
     address: (v) => (v ? "" : "Enter your address or ZIP code."),
   };
   Object.keys(checks).forEach((key) => {
@@ -152,6 +153,7 @@
     data.day = iso(picked);
     data.key = requestKey;
 
+    let emailed = false;
     const button = $("#send");
     const sendError = $("#send-error");
     sendError.hidden = true;
@@ -169,6 +171,7 @@
           return;
         }
         if (!answer.ok) throw new Error("not saved");
+        emailed = Boolean(answer.emailed);
       } catch {
         sendError.hidden = false;
         return;
@@ -178,6 +181,8 @@
       }
     }
     $("#done-text").textContent = `You asked for ${longDate(picked)}. We'll ${data.reach === "Text" ? "text" : "call"} you to confirm the details.`;
+    $("#done-email").textContent = `We sent a confirmation to ${data.email.trim()}. If you don't see it, check your spam folder.`;
+    $("#done-email").hidden = !emailed;
     $("#done-demo").hidden = Boolean(cfg.requestUrl);
     form.hidden = true;
     done.hidden = false;
