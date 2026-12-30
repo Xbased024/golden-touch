@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<base target="_top">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Figtree:wght@400;500;600&display=swap">
+<style>
+:root {
+  --gold: #e2b13c; --gold-pale: #fbf1d3; --gold-deep: #6e500c; --ink: #2b2416; --muted: #5e5848;
+  --line: #a39a82; --line-soft: #e4dcc6; --grey: #f3f1eb; --error: #a3260f;
+  --display: "Bricolage Grotesque", system-ui, sans-serif; --body: Figtree, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--ink); font: 17px/1.5 var(--body); padding-bottom: 104px; -webkit-text-size-adjust: 100%; }
+h1, h2, h3, p, dl, dd, ul { margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:is(a, button, input, select, textarea, summary):focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.wrap { max-width: 640px; margin: 0 auto; padding: 0 20px; }
+.top { display: flex; align-items: center; justify-content: space-between; padding: 18px 0 6px; }
+.brand { display: flex; align-items: center; gap: 10px; font: 700 19px/1 var(--display); }
+.icon-btn { width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; display: grid; place-items: center; }
+.icon-btn:hover { background: var(--grey); }
+h1 { font: 700 36px/1.1 var(--display); letter-spacing: -0.02em; margin: 14px 0 6px; }
+h2 { font: 700 23px/1.2 var(--display); margin: 32px 0 12px; }
+.muted { color: var(--muted); }
+
+.card { border: 1.5px solid var(--line-soft); border-radius: 22px; padding: 20px; margin-bottom: 14px; }
+.card.new { border-color: var(--gold); border-width: 2px; }
+.card h3 { font: 700 21px/1.25 var(--display); overflow-wrap: anywhere; }
+.card .when { font-weight: 600; margin-top: 2px; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 14px 0 0; }
+dt { color: var(--muted); }
+dd { overflow-wrap: anywhere; }
+dd a, .plain-link { color: var(--gold-deep); font-weight: 500; }
+.tag { display: inline-block; background: var(--gold-pale); color: var(--gold-deep); font-weight: 600; font-size: 15px; border-radius: 999px; padding: 3px 12px; margin-bottom: 8px; }
+.row { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+.btn { flex: 1 1 130px; min-height: 52px; border-radius: 999px; border: 2px solid var(--ink); background: #fff; font-weight: 600; padding: 10px 18px; text-align: center; text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; line-height: 1.25; }
+.btn:hover { background: var(--grey); }
+.btn.gold { background: var(--gold); border-color: var(--gold); }
+.btn.gold:hover { background: #d5a32c; border-color: #d5a32c; }
+.btn:disabled { opacity: .55; cursor: default; }
+.link-btn { border: 0; background: none; color: var(--gold-deep); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; min-height: 44px; padding: 8px 0; margin-right: 20px; }
+.empty { background: var(--gold-pale); border-radius: 22px; padding: 24px 20px; margin-top: 18px; }
+.empty h3 { font: 700 21px/1.25 var(--display); }
+details > summary { font: 700 19px/1.2 var(--display); padding: 14px 0; margin-top: 22px; cursor: pointer; }
+
+.month { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 10px; font-weight: 600; font-size: 20px; }
+.grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; }
+.grid .dow { color: var(--muted); font-size: 14px; font-weight: 600; padding-bottom: 4px; }
+.day { min-width: 0; min-height: 48px; border: 2px solid transparent; border-radius: 14px; background: var(--grey); font-weight: 600; padding: 0; }
+.day.busy { background: var(--gold); }
+.day.off { background: #fff; border: 2px dashed var(--line); color: var(--muted); text-decoration: line-through; }
+.day.past { opacity: .45; }
+.day.today { box-shadow: inset 0 0 0 2px var(--line); }
+.day[aria-pressed="true"] { border: 3px solid var(--ink); }
+.key { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 14px 0 0; font-size: 15px; color: var(--muted); }
+.key span { display: inline-flex; align-items: center; gap: 8px; }
+.key i { width: 18px; height: 18px; border-radius: 6px; background: var(--grey); }
+.key i.busy { background: var(--gold); }
+.key i.off { background: #fff; border: 2px dashed var(--line); }
+
+.tabs { position: fixed; inset: auto 0 0; background: #fff; border-top: 1.5px solid var(--line-soft); padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); z-index: 5; }
+.tabs div { max-width: 600px; margin: 0 auto; display: flex; gap: 10px; }
+.tab { flex: 1; min-height: 54px; border: 0; border-radius: 999px; background: none; font-weight: 600; }
+.tab[aria-current="page"] { background: var(--gold-pale); box-shadow: inset 0 0 0 2px var(--gold); }
+.count { display: inline-block; min-width: 24px; padding: 0 7px; margin-left: 8px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 15px; line-height: 24px; }
+
+dialog { border: 0; border-radius: 26px; padding: 24px; width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); color: var(--ink); overflow: auto; }
+dialog::backdrop { background: rgb(43 36 22 / .5); }
+dialog h2 { margin: 0 0 8px; font-size: 25px; overflow-wrap: anywhere; }
+.field { margin-top: 16px; }
+.field label { display: block; font-weight: 500; margin-bottom: 5px; }
+.field label span { color: var(--muted); font-weight: 400; }
+.field input, .field select, .field textarea { width: 100%; min-height: 52px; border: 1.5px solid var(--line); border-radius: 14px; background: #fff; padding: 10px 14px; appearance: none; -webkit-appearance: none; }
+.field select { appearance: auto; -webkit-appearance: auto; }
+.warn { background: var(--gold-pale); border-radius: 14px; padding: 12px 14px; margin-top: 16px; }
+.error { color: var(--error); font-weight: 600; margin-top: 14px; }
+#toast { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); background: var(--ink); color: #fff; border-radius: 16px; padding: 14px 20px; font-weight: 500; z-index: 10; }
+#toast.bad { background: var(--error); }
+@media (prefers-reduced-motion: no-preference) { .spin { animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <span class="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="17" fill="#e2b13c"/><path d="M9 18c2 6 14 6 16 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M22 7l1.2 2.8L26 11l-2.8 1.2L22 15l-1.2-2.8L18 11l2.800-1.200z" fill="#fff"/></svg>Golden Touch</span>
+    <button class="icon-btn" id="refresh" aria-label="Check for new requests"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-.6 4M20 4v7h-7"/></svg></button>
+  </header>
+  <main id="main"><p class="muted" style="margin-top:24px">Loading your requests…</p></main>
+</div>
+<nav class="tabs" aria-label="Screens"><div>
+  <button class="tab" data-tab="requests" aria-current="page">Requests<span class="count" id="count" hidden></span></button>
+  <button class="tab" data-tab="calendar">Calendar</button>
+</div></nav>
+<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (s, root = document) => root.querySelector(s);
+  const main = $("#main"), dialog = $("#dialog"), toast = $("#toast");
+  let state = null, tab = "requests", picked = "", month = "", busy = false, toastTimer = 0;
+
+  const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const dateOf = (day) => new Date(day + "T12:00:00");
+  const long = (day) => dateOf(day).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  const first = (name) => name.trim().split(/\s+/)[0] || "them";
+  const phone = (d) => d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : d;
+  const isClock = (t) => /\d/.test(t);
+  const at = (t) => !t || t === "Any time" ? "" : isClock(t) ? " at " + t : ", " + t.toLowerCase();
+  const inputTime = (t) => { const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(t || ""); return m ? String(Number(m[1]) % 12 + (/pm/i.test(m[3]) ? 12 : 0)).padStart(2, "0") + ":" + m[2] : ""; };
+  const entriesOn = (day) => state.calendar.filter((e) => e.day === day);
+  const entryFor = (id, type) => state.calendar.filter((e) => e.id === id && e.type === type).pop();
+
+  /* Talking to the Sheet */
+  const call = (name, ...args) => new Promise((done, failed) => google.script.run.withSuccessHandler(done).withFailureHandler(failed)[name](...args));
+  function say(text, bad) {
+    clearTimeout(toastTimer);
+    toast.textContent = text; toast.classList.toggle("bad", !!bad); toast.hidden = false;
+    toastTimer = setTimeout(() => { toast.hidden = true; }, bad ? 8000 : 5000);
+  }
+  async function load(quiet) {
+    if (busy) return;
+    busy = true;
+    $("#refresh svg").classList.add("spin");
+    try { state = await call("getState"); if (!dialog.open) draw(); if (!quiet) say("Up to date."); }
+    catch { if (!state) main.innerHTML = '<div class="empty"><h3>Could not open the Sheet</h3><p>Check your connection, then tap the refresh button at the top.</p></div>'; else if (!quiet) say("Could not reach the Sheet. Check your connection and try again.", true); }
+    busy = false;
+    $("#refresh svg").classList.remove("spin");
+  }
+  async function save(button, name, ...args) {
+    if (busy) return;
+    busy = true;
+    const label = button.textContent; button.disabled = true; button.textContent = "Saving…";
+    let answer;
+    try { answer = await call(name, ...args); }
+    catch { answer = { ok: false, message: "Could not reach the Sheet. Check your connection and try again." }; }
+    busy = false; button.disabled = false; button.textContent = label;
+    if (answer.state) state = answer.state;
+    if (!answer.ok && dialog.open) { const e = $(".error", dialog); if (e) { e.textContent = answer.message; e.hidden = false; return; } }
+    if (dialog.open) dialog.close();
+    draw();
+    say(answer.message, !answer.ok);
+  }
+
+  /* Requests */
+  const needsReply = (r) => (["Accepted", "Declined", "Canceled"].includes(r.status) && r.replied !== "Yes") || (r.status === "Booked" && r.replied === "No");
+  function visitOf(r) {
+    const e = entryFor(r.id, r.status === "Booked" ? "Clean" : "Quote visit");
+    return { day: e ? e.day : r.visit || r.day, time: e ? e.time : "" };
+  }
+  function message(r) {
+    const v = visitOf(r), hi = `Hi ${first(r.name)}, this is Golden Touch. `, when = v.day ? long(v.day) + (isClock(v.time) ? " at " + v.time : "") : "";
+    if (r.status === "Declined") return hi + `Thanks for your request. We can't make it on ${long(r.day)}. Is there another day that works for you?`;
+    if (r.status === "Canceled") return hi + "We're sorry, but we have to cancel our visit. Is there another day that works for you?";
+    if (r.status === "Booked") return hi + `We need to move your cleaning to ${when}. Does that work for you?`;
+    if (r.moved) return hi + `We need to move your quote visit to ${when}. Does that work for you?`;
+    return hi + `We can come by on ${when} to look at the space and give you a price. ` + (isClock(v.time) ? "Does that still work for you?" : "What time works best for you?");
+  }
+  const details = (r) => `<dl>
+      <dt>Phone</dt><dd><a href="tel:+1${esc(r.phone)}">${esc(phone(r.phone))}</a></dd>
+      <dt>Where</dt><dd><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.address)}" target="_blank" rel="noopener">${esc(r.address)}</a></dd>
+      <dt>Cleaning</dt><dd>${r.place === "Business" ? esc(r.business) + (r.size && r.size !== "Not sure" ? "<br>" + esc(r.size) : "") : "Home"}</dd>
+      <dt>Wants a</dt><dd>${r.reach === "Call" ? "Call" : "Text"}</dd>
+      ${r.notes ? `<dt>Notes</dt><dd>${esc(r.notes).replace(/\n/g, "<br>")}</dd>` : ""}
+    </dl>`;
+  const newCard = (r) => `<article class="card new"><h3>${esc(r.name)}</h3><p class="when">${r.day ? esc(long(r.day) + at(r.time)) : "No day picked"}</p>${details(r)}
+      <div class="row"><button class="btn gold" data-do="accept" data-id="${esc(r.id)}">Accept</button><button class="btn" data-do="decline" data-id="${esc(r.id)}">Decline</button></div></article>`;
+  function replyCard(r) {
+    const v = visitOf(r), byCall = r.reach === "Call";
+    const what = r.status === "Declined" ? "You declined " + long(r.day) : r.status === "Canceled" ? "You canceled the visit" : (r.moved || r.status === "Booked" ? "Moved to " : "Accepted for ") + (v.day ? long(v.day) + at(v.time) : "");
+    const text = `sms:+1${esc(r.phone)}?&body=${encodeURIComponent(message(r))}`, tel = `tel:+1${esc(r.phone)}`;
+    return `<article class="card"><span class="tag">Needs reply</span><h3>${esc(r.name)}</h3><p class="when">${esc(what)}</p><p class="muted">${esc(phone(r.phone))}. They asked for a ${byCall ? "call" : "text"}.</p>
+      <div class="row"><a class="btn gold" href="${byCall ? tel : text}">${byCall ? "Call" : "Text"} ${esc(first(r.name))}</a><button class="btn" data-do="replied" data-id="${esc(r.id)}">I ${byCall ? "called" : "texted"} them</button></div>
+      <a class="plain-link" style="display:inline-block;padding:14px 0 0" href="${byCall ? text : tel}">${byCall ? "Text" : "Call"} instead</a></article>`;
+  }
+  function upcomingCard(r) {
+    const v = visitOf(r), booked = r.status === "Booked";
+    return `<article class="card"><h3>${esc(r.name)}</h3><p class="when">${booked ? "Clean" : "Quote visit"}: ${v.day ? esc(long(v.day) + at(v.time)) : "no day set"}</p>${details(r)}
+      <div class="row">${booked ? `<button class="btn gold" data-do="done" data-id="${esc(r.id)}">Clean is done</button>` : `<button class="btn gold" data-do="clean" data-id="${esc(r.id)}">Book the clean</button><button class="btn" data-do="nobook" data-id="${esc(r.id)}">They didn't book</button>`}</div>
+      ${v.day && v.day >= state.today ? `<button class="link-btn" data-do="show" data-day="${v.day}">Move or cancel</button>` : ""}</article>`;
+  }
+  const pastCard = (r) => `<article class="card"><h3>${esc(r.name)}</h3><p class="when">${esc(r.status)}</p><p class="muted">${r.day ? "Asked for " + esc(long(r.day)) : ""}</p>${["Declined", "Canceled", "Didn’t book"].includes(r.status) ? `<button class="link-btn" data-do="reopen" data-id="${esc(r.id)}">Put back in new requests</button>` : ""}</article>`;
+
+  function drawRequests() {
+    const byDay = (a, b) => (visitOf(a).day || "9").localeCompare(visitOf(b).day || "9");
+    const fresh = state.requests.filter((r) => r.status === "New").reverse();
+    const reply = state.requests.filter(needsReply).sort(byDay);
+    const coming = state.requests.filter((r) => ["Accepted", "Booked"].includes(r.status) && !needsReply(r)).sort(byDay);
+    const past = state.requests.filter((r) => !fresh.includes(r) && !reply.includes(r) && !coming.includes(r)).reverse();
+    main.innerHTML = "<h1>Requests</h1>" +
+      (fresh.length ? `<h2>New</h2>${fresh.map(newCard).join("")}` : `<div class="empty"><h3>No new requests</h3><p>You'll get an email when someone asks for a quote.</p></div>`) +
+      (reply.length ? `<h2>Let them know</h2>${reply.map(replyCard).join("")}` : "") +
+      (coming.length ? `<h2>Coming up</h2>${coming.map(upcomingCard).join("")}` : "") +
+      (past.length ? `<details><summary>Past requests (${past.length})</summary>${past.map(pastCard).join("")}</details>` : "");
+  }
+
+  /* Calendar */
+  const pad = (n) => String(n).padStart(2, "0");
+  function drawCalendar() {
+    if (!month) month = state.today.slice(0, 7);
+    if (!picked) picked = state.today;
+    const [y, m] = month.split("-").map(Number), start = new Date(y, m - 1, 1).getDay(), days = new Date(y, m, 0).getDate();
+    let cells = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => `<span class="dow">${d}</span>`).join("") + "<span></span>".repeat(start);
+    for (let d = 1; d <= days; d++) {
+      const day = `${month}-${pad(d)}`, list = entriesOn(day), off = list.length && list.every((e) => e.type === "Day off");
+      const words = !list.length ? "open" : off ? "blocked" : list.length === 1 ? "1 job" : list.length + " jobs";
+      cells += `<button class="day${off ? " off" : list.length ? " busy" : ""}${day < state.today ? " past" : ""}${day === state.today ? " today" : ""}" data-do="pick" data-day="${day}" aria-pressed="${day === picked}" aria-label="${esc(long(day))}, ${words}">${d}</button>`;
+    }
+    const list = entriesOn(picked), past = picked < state.today, blocked = list.some((e) => e.type === "Day off");
+    const arrow = (by, label, path) => `<button class="icon-btn" data-do="month" data-by="${by}" aria-label="${label}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg></button>`;
+    main.innerHTML = `<h1>Calendar</h1>
+      <div class="month"><span aria-live="polite">${new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" })}</span><span style="display:flex">${arrow(-1, "Previous month", "M15 5l-7 7 7 7")}${arrow(1, "Next month", "M9 5l7 7-7 7")}</span></div>
+      <div class="grid">${cells}</div>
+      <p class="key"><span><i></i>Open</span><span><i class="busy"></i>Has a job</span><span><i class="off"></i>Blocked</span></p>
+      <h2 id="picked">${esc(long(picked))}</h2>
+      <p class="muted">${past ? "This day has passed." : list.length ? "Shows as booked on the website." : "Open. Customers can pick this day on the website."}</p>
+      <div style="margin-top:14px">${list.map((e) => `<article class="card"><h3>${esc(e.type === "Day off" ? "Blocked off" : e.customer || e.type)}</h3>
+        <p class="when">${esc(e.type === "Day off" ? "" : e.type + at(e.time))}</p>${e.note ? `<p class="muted">${esc(e.note)}</p>` : ""}
+        ${past ? "" : e.type === "Day off" ? `<button class="link-btn" data-do="unblock" data-key="${esc(e.key)}">Open this day back up</button>` : `<button class="link-btn" data-do="move" data-key="${esc(e.key)}">Move</button><button class="link-btn" data-do="cancel" data-key="${esc(e.key)}">Cancel it</button>`}</article>`).join("")}</div>
+      ${past ? "" : `<div class="row" style="margin-top:4px"><button class="btn gold" data-do="add">Add a job</button>${blocked ? "" : `<button class="btn" data-do="block">Block this day</button>`}</div>`}`;
+  }
+
+  function draw() {
+    const n = state.requests.filter((r) => r.status === "New" || needsReply(r)).length;
+    $("#count").textContent = n; $("#count").hidden = !n;
+    document.querySelectorAll(".tab").forEach((b) => b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+    if (tab === "requests") drawRequests(); else drawCalendar();
+  }
+
+  /* Pop-ups */
+  function ask({ title, text = "", fields = "", ok, plain, go, clash }) {
+    dialog.innerHTML = `<form method="dialog"><h2 id="dialog-title">${esc(title)}</h2>${text ? `<p class="muted">${esc(text)}</p>` : ""}${fields}<p class="warn" hidden></p><p class="error" role="alert" hidden></p>
+      <div class="row"><button class="btn ${plain ? "" : "gold"}" type="submit">${esc(ok)}</button><button class="btn" type="button" data-close>Go back</button></div></form>`;
+    const form = $("form", dialog), day = $("[name=day]", form), warn = $(".warn", form);
+    const check = () => {
+      if (!clash || !day) return;
+      const others = day.value ? entriesOn(day.value).filter((e) => e.key !== clash.key && !(clash.id && e.id === clash.id)) : [];
+      warn.hidden = !others.length;
+      warn.textContent = others.length ? "That day already has: " + others.map((e) => e.type === "Day off" ? "blocked off" : (e.customer || e.type) + at(e.time)).join("; ") + ". You can still pick it." : "";
+    };
+    if (day) day.addEventListener("change", check);
+    check();
+    $("[data-close]", form).onclick = () => dialog.close();
+    form.onsubmit = (ev) => {
+      ev.preventDefault();
+      const v = Object.fromEntries(new FormData(form)), e = $(".error", form);
+      e.hidden = true;
+      if (day && !v.day) { e.textContent = "Pick a day."; e.hidden = false; return; }
+      if (day && v.day < state.today) { e.textContent = "Pick today or a later day."; e.hidden = false; return; }
+      if ("customer" in v && !v.customer.trim()) { e.textContent = "Enter a name."; e.hidden = false; return; }
+      go(v, $("[type=submit]", form));
+    };
+    dialog.showModal();
+  }
+  const dayTime = (day, time) => `<div class="field"><label for="f-day">Day</label><input id="f-day" name="day" type="date" min="${state.today}" value="${esc(day || "")}"></div>
+    <div class="field"><label for="f-time">Time <span>(optional)</span></label><input id="f-time" name="time" type="time" value="${esc(inputTime(time))}"></div>`;
+
+  const actions = {
+    accept(b) {
+      const r = state.requests.find((x) => x.id === b.dataset.id), who = first(r.name);
+      ask({ title: `Accept ${r.name}?`, text: `They asked for ${r.day ? long(r.day) + at(r.time) : "no set day"}. ${r.email ? who + " gets an email as soon as you accept." : ""}`, fields: dayTime(r.day >= state.today ? r.day : "", ""), clash: { id: r.id }, ok: "Accept", go: (v, btn) => save(btn, "acceptRequest", r.id, v.day, v.time) });
+    },
+    decline(b) {
+      const r = state.requests.find((x) => x.id === b.dataset.id);
+      ask({ title: `Decline ${r.name}?`, text: "They won't get an email. Next, you can text or call to offer another day.", ok: "Decline", go: (v, btn) => save(btn, "declineRequest", r.id) });
+    },
+    replied: (b) => save(b, "markReplied", b.dataset.id),
+    reopen: (b) => save(b, "reopenRequest", b.dataset.id),
+    done: (b) => save(b, "finishRequest", b.dataset.id, "Done"),
+    nobook(b) {
+      const r = state.requests.find((x) => x.id === b.dataset.id);
+      ask({ title: `${r.name} didn't book?`, text: "This moves them to past requests.", ok: "Yes, move them", go: (v, btn) => save(btn, "finishRequest", r.id, "Didn’t book") });
+    },
+    clean(b) {
+      const r = state.requests.find((x) => x.id === b.dataset.id);
+      ask({ title: "Book the clean", text: `Pick the day you'll clean for ${r.name}.`, fields: dayTime("", ""), clash: {}, ok: "Book it", go: (v, btn) => save(btn, "bookClean", r.id, v.day, v.time) });
+    },
+    pick(b) { picked = b.dataset.day; draw(); const again = $(`[data-do=pick][data-day="${picked}"]`); if (again) again.focus({ preventScroll: true }); },
+    month(b) { const [y, m] = month.split("-").map(Number), d = new Date(y, m - 1 + Number(b.dataset.by), 1); month = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; draw(); $(`[data-do=month][data-by="${b.dataset.by}"]`).focus(); },
+    show(b) { picked = b.dataset.day; month = picked.slice(0, 7); tab = "calendar"; draw(); $("#picked").scrollIntoView({ block: "center" }); },
+    block() {
+      ask({ title: `Block ${long(picked)}?`, text: "Customers won't be able to pick this day." + (entriesOn(picked).length ? " Jobs already on this day stay on it." : ""), fields: `<div class="field"><label for="f-note">Note for yourself <span>(optional)</span></label><input id="f-note" name="note" maxlength="200" autocomplete="off"></div>`, ok: "Block it", go: (v, btn) => save(btn, "blockDay", picked, v.note) });
+    },
+    unblock: (b) => save(b, "cancelEntry", b.dataset.key),
+    add() {
+      ask({ title: "Add a job", text: "For someone who called or texted you.", fields: `<div class="field"><label for="f-customer">Name</label><input id="f-customer" name="customer" maxlength="120" autocomplete="off"></div>
+        <div class="field"><label for="f-type">What is it?</label><select id="f-type" name="type"><option>Quote visit</option><option>Clean</option></select></div>${dayTime(picked, "")}
+        <div class="field"><label for="f-note">Phone, address or notes <span>(optional)</span></label><textarea id="f-note" name="note" rows="2" maxlength="500"></textarea></div>`, clash: {}, ok: "Add it", go: (v, btn) => { picked = v.day; month = v.day.slice(0, 7); save(btn, "addJob", v); } });
+    },
+    move(b) {
+      const e = state.calendar.find((x) => x.key === b.dataset.key);
+      ask({ title: `Move ${e.customer || e.type}`, text: e.id ? "They won't get an email about the change. Next, you can text or call to tell them." : "", fields: dayTime(e.day, e.time), clash: { key: e.key }, ok: "Move it", go: (v, btn) => { picked = v.day; month = v.day.slice(0, 7); save(btn, "moveEntry", e.key, v.day, v.time); } });
+    },
+    cancel(b) {
+      const e = state.calendar.find((x) => x.key === b.dataset.key);
+      ask({ title: `Cancel ${e.customer || e.type}?`, text: `This takes it off ${long(e.day)}.` + (e.id ? " They won't get an email. Next, you can text or call to tell them." : ""), ok: "Cancel it", go: (v, btn) => save(btn, "cancelEntry", e.key) });
+    },
+  };
+
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-do]");
+    if (b && !busy) actions[b.dataset.do](b);
+    const t = ev.target.closest(".tab");
+    if (t && state) { tab = t.dataset.tab; draw(); window.scrollTo(0, 0); }
+  });
+  $("#refresh").onclick = () => load(false);
+  const quietly = () => { if (!document.hidden && !dialog.open) load(true); };
+  document.addEventListener("visibilitychange", quietly);
+  setInterval(quietly, 120000);
+  load(true);
+})();
+</script>
+</body>
+</html>

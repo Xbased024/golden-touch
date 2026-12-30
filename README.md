@@ -12,11 +12,16 @@ Website for Golden Touch, a cleaning service for homes, businesses and whole bui
 | `styles.css` | Colors, fonts and layout, desktop and phone |
 | `app.js` | The gold room, calendar and request form |
 | `config.js` | Phone number, city and links. Change them here |
+| `owner-app/` | The owner's private app, see below |
 | `apps-script/` | Copy of the script inside the Google Sheet. It saves requests, sends alerts and shares booked days |
 
 ## Run it on your computer
 
 Open `index.html` in a browser. There is nothing to install.
+
+## Owner app
+
+`owner-app/` is the owner's private page: Requests and Calendar. It is a second script project attached to the same Sheet, kept apart from `apps-script/` so the public link has no owner controls behind it. It saves everything to the Sheet, and the website reads booked days from the same Sheet. Never put its link in this repo.
 
 ## How days get booked
 
