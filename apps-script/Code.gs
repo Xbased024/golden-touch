@@ -135,7 +135,7 @@ function bookedDays() {
   const today = Utilities.formatDate(new Date(), TIME_ZONE, "yyyy-MM-dd");
   const days = {};
   sheet.getRange(2, columnOf(sheet, "Date"), sheet.getLastRow() - 1, 1).getValues().forEach((row) => {
-    if (Object.prototype.toString.call(row[0]) !== "[object Date]") return;
+    if (!isDate(row[0])) return;
     const day = Utilities.formatDate(row[0], zone, "yyyy-MM-dd");
     if (day >= today) days[day] = true;
   });
@@ -182,6 +182,78 @@ function saveRequest(request, oldRow) {
   const row = sheet.getLastRow() + 1;
   sheet.getRange(row, 1, 1, headers.length).setValues([headers.map((h) => (h in values ? values[h] : ""))]);
   return row;
+}
+
+/** Google runs this when someone edits the Sheet by hand. The owner app will call syncCalendar itself. */
+function onEdit(e) {
+  const sheet = e.range.getSheet();
+  if (sheet.getName() !== "Requests") return;
+  const first = e.range.getColumn();
+  const touched = (header) => {
+    const column = columnOf(sheet, header);
+    return column >= first && column < first + e.range.getNumColumns();
+  };
+  const dateChanged = touched("Visit date") || touched("Preferred day");
+  if (!touched("Status") && !dateChanged) return;
+  const start = Math.max(e.range.getRow(), 2);
+  const end = Math.min(e.range.getRow() + e.range.getNumRows() - 1, sheet.getLastRow());
+  for (let row = start; row <= end; row++) syncCalendar(row, dateChanged);
+}
+
+/**
+ * Keeps the Calendar tab in step with one request.
+ * Accepted, Booked and Done hold the day. Any other status opens it back up.
+ * Uses the Visit date, or the customer's preferred day when there is no Visit date.
+ */
+function syncCalendar(row, dateChanged) {
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  const requests = book.getSheetByName("Requests");
+  const calendar = book.getSheetByName("Calendar");
+  const headers = requests.getRange(1, 1, 1, requests.getLastColumn()).getValues()[0];
+  const cells = requests.getRange(row, 1, 1, headers.length).getValues()[0];
+  const get = (header) => cells[headers.indexOf(header)];
+  const id = get("ID");
+  if (!id) return;
+
+  const names = calendar.getRange(1, 1, 1, calendar.getLastColumn()).getValues()[0];
+  const col = (header) => names.indexOf(header);
+  const entries = calendar.getRange(1, 1, calendar.getLastRow(), names.length).getValues();
+  const found = entries.findIndex((r, i) => i > 0 && r[col("Request ID")] === id && r[col("Type")] === "Quote visit");
+  const zone = book.getSpreadsheetTimeZone();
+  const dayOf = (value) => (isDate(value) ? Utilities.formatDate(value, zone, "yyyy-MM-dd") : "");
+
+  if (["Accepted", "Booked", "Done"].indexOf(get("Status")) === -1) {
+    // Visits that already happened stay on the Calendar as history
+    const today = Utilities.formatDate(new Date(), TIME_ZONE, "yyyy-MM-dd");
+    if (found > 0 && !(dayOf(entries[found][col("Date")]) < today)) {
+      calendar.deleteRow(found + 1);
+      book.toast("The day is open again on the website.", "Calendar updated");
+    }
+    return;
+  }
+
+  const date = isDate(get("Visit date")) ? get("Visit date") : get("Preferred day");
+  if (!isDate(date)) {
+    book.toast("Add a Visit date so the day shows as booked.", "No date yet");
+    return;
+  }
+  if (found > 0) {
+    // Already there. Only move it when the date changed here, so a move made on the Calendar tab sticks
+    if (!dateChanged || dayOf(entries[found][col("Date")]) === dayOf(date)) return;
+    calendar.getRange(found + 1, col("Date") + 1).setValue(date);
+  } else {
+    const values = {
+      "Date": date,
+      "Time": get("Best time") === "Any time" ? "" : get("Best time"),
+      "Type": "Quote visit",
+      "Request ID": id,
+      "Customer": plain(String(get("Business name") || get("Name"))),
+    };
+    calendar.appendRow(names.map((h) => (h in values ? values[h] : "")));
+  }
+  const clash = entries.some((r, i) => i > 0 && i !== found && dayOf(r[col("Date")]) === dayOf(date));
+  const shown = Utilities.formatDate(date, zone, "EEEE, MMMM d");
+  book.toast(shown + (clash ? " already had something on the Calendar. Check that both fit." : " now shows as booked on the website."), "Calendar updated");
 }
 
 function sendAlert(request, isEdit) {
@@ -242,6 +314,10 @@ function columnOf(sheet, header) {
 function setCell(row, header, value) {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Requests");
   sheet.getRange(row, columnOf(sheet, header)).setValue(value);
+}
+
+function isDate(value) {
+  return Object.prototype.toString.call(value) === "[object Date]";
 }
 
 function newId() {

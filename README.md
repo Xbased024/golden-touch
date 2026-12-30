@@ -18,6 +18,10 @@ Website for Golden Touch, a cleaning service for homes, businesses and whole bui
 
 Open `index.html` in a browser. There is nothing to install.
 
+## How days get booked
+
+Any date on the Calendar tab shows as booked on the site. Setting a request's Status to Accepted, Booked or Done adds its day there (the Visit date, or the preferred day if that is empty). Any other status takes it off again.
+
 ## Changing the script
 
 Edit it in the Sheet under Extensions > Apps Script, then Deploy > Manage deployments > Edit > New version. That keeps the same link. Copy the change into `apps-script/` too.
