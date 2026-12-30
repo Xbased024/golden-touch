@@ -200,6 +200,11 @@ dialog h2 { margin: 0 0 8px; font-size: 25px; overflow-wrap: anywhere; }
 
   /* Calendar */
   const pad = (n) => String(n).padStart(2, "0");
+  // The website takes requests from tomorrow through the end of the third month ahead
+  function openWords(day) {
+    const [y, m] = state.today.split("-").map(Number), end = new Date(y, m + 3, 0), last = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`;
+    return day === state.today ? "Nothing on your calendar today. Customers can only pick from tomorrow on." : day > last ? "Open. Too far ahead for customers to pick yet." : "Open. Customers can pick this day on the website.";
+  }
   function drawCalendar() {
     if (!month) month = state.today.slice(0, 7);
     if (!picked) picked = state.today;
@@ -217,7 +222,7 @@ dialog h2 { margin: 0 0 8px; font-size: 25px; overflow-wrap: anywhere; }
       <div class="grid">${cells}</div>
       <p class="key"><span><i></i>Open</span><span><i class="busy"></i>Has a job</span><span><i class="off"></i>Blocked</span></p>
       <h2 id="picked">${esc(long(picked))}</h2>
-      <p class="muted">${past ? "This day has passed." : list.length ? "Shows as booked on the website." : "Open. Customers can pick this day on the website."}</p>
+      <p class="muted">${past ? "This day has passed." : list.length ? "Shows as booked on the website." : openWords(picked)}</p>
       <div style="margin-top:14px">${list.map((e) => `<article class="card"><h3>${esc(e.type === "Day off" ? "Blocked off" : e.customer || e.type)}</h3>
         <p class="when">${esc(e.type === "Day off" ? "" : e.type + at(e.time))}</p>${e.note ? `<p class="muted">${esc(e.note)}</p>` : ""}
         ${past ? "" : e.type === "Day off" ? `<button class="link-btn" data-do="unblock" data-key="${esc(e.key)}">Open this day back up</button>` : `<button class="link-btn" data-do="move" data-key="${esc(e.key)}">Move</button><button class="link-btn" data-do="cancel" data-key="${esc(e.key)}">Cancel it</button>`}</article>`).join("")}</div>
