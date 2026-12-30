@@ -23,6 +23,8 @@ Open `index.html` in a browser. There is nothing to install.
 
 `owner-app/` is the owner's private page: Requests and Calendar. It is a second script project attached to the same Sheet, kept apart from `apps-script/` so the public link has no owner controls behind it. It saves everything to the Sheet, and the website reads booked days from the same Sheet. Never put its link in this repo.
 
+`owner/` is a small opener page that gives the app a proper Home Screen icon, since Google's page can't have one. The app's link arrives after the `#` and is checked against a fingerprint. If the app ever gets a new link, update `FINGERPRINT` with the SHA-256 of the new deployment ID.
+
 ## How days get booked
 
 Any date on the Calendar tab shows as booked on the site. Setting a request's Status to Accepted, Booked or Done adds its day there (the Visit date, or the preferred day if that is empty). Any other status takes it off again.
