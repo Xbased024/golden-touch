@@ -27,8 +27,11 @@
   today.setHours(0, 0, 0, 0);
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const longDate = (d) => d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
-  // Demo only. This is replaced by the real booked days from the Google Sheet.
-  const isBooked = (d) => cfg.sampleBookedWeekdays.includes(d.getDay()) && d.getDate() % 7 !== 5;
+  // Booked days come from the Google Sheet. Without a requestUrl, the demo shows sample ones.
+  let bookedDays = [];
+  const isBooked = (d) => cfg.requestUrl
+    ? bookedDays.includes(iso(d))
+    : cfg.sampleBookedWeekdays.includes(d.getDay()) && d.getDate() % 7 !== 5;
 
   let monthOffset = 0;
   let picked = null;
@@ -63,6 +66,7 @@
         $$(".day", grid).forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
         $("#picked").textContent = longDate(d);
         $("#day-error").hidden = true;
+        $("#send-error").hidden = true;
         showForm();
       });
       grid.append(btn);
@@ -73,6 +77,26 @@
   // Late in the month, open on the next one so there are plenty of days to pick
   drawCalendar();
   if ($$(".day:not(:disabled)").length < 5) { monthOffset = 1; drawCalendar(); }
+
+  function dayTaken() {
+    picked = null;
+    $("#picked").textContent = "Pick another day on the calendar";
+    $("#day-error").textContent = "That day was just booked. Pick another open day.";
+    $("#day-error").hidden = false;
+  }
+  async function loadBookedDays() {
+    if (!cfg.requestUrl) return;
+    try {
+      const answer = await (await fetch(cfg.requestUrl)).json();
+      if (!answer.ok) return;
+      bookedDays = answer.booked;
+      if (picked && isBooked(picked)) dayTaken();
+      drawCalendar();
+    } catch {
+      // The calendar still works. The Sheet checks the day again when a request is sent.
+    }
+  }
+  loadBookedDays();
 
   // Form
   const form = $("#request-form");
@@ -108,6 +132,7 @@
     event.preventDefault();
     let firstBad = null;
     if (!picked) {
+      $("#day-error").textContent = "Pick an open day first.";
       $("#day-error").hidden = false;
       firstBad = $(".day:not(:disabled)");
     }
@@ -133,6 +158,13 @@
       try {
         const res = await fetch(cfg.requestUrl, { method: "POST", body: JSON.stringify(data) });
         const answer = await res.json();
+        if (answer.error === "booked") {
+          bookedDays.push(data.day);
+          dayTaken();
+          drawCalendar();
+          $("#day-error").scrollIntoView({ block: "center" });
+          return;
+        }
         if (!answer.ok) throw new Error("not saved");
       } catch {
         sendError.hidden = false;

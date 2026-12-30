@@ -1,0 +1,237 @@
+/**
+ * Golden Touch: saves quote requests from the website to this Sheet and emails an alert.
+ * The website can only do two things here: send a request, and ask which days are booked.
+ * It never receives names, phones or addresses.
+ */
+const TIME_ZONE = "America/Chicago";
+const MONTHS_AHEAD = 3;          // keep the same as monthsAhead in config.js
+const MAX_REQUESTS_PER_HOUR = 30; // stops a spam flood from filling the Sheet and inbox
+
+const CHOICES = {
+  place: ["Home", "Business"],
+  reach: ["Text", "Call"],
+  time: ["Any time", "Morning", "Afternoon", "Evening"],
+  size: ["Not sure", "Small, a few rooms", "Medium, one floor", "Large, several floors"],
+};
+
+/** The website asks which days are booked. */
+function doGet() {
+  try {
+    return reply({ ok: true, booked: bookedDays() });
+  } catch (err) {
+    console.error(err);
+    return reply({ ok: false, error: "server" });
+  }
+}
+
+/** The website sends a quote request. */
+function doPost(e) {
+  let input;
+  try {
+    input = JSON.parse(e.postData.contents);
+  } catch (err) {
+    return reply({ ok: false, error: "invalid" });
+  }
+
+  const checked = checkRequest(input);
+  if (checked.error) return reply({ ok: false, error: checked.error, field: checked.field });
+  const request = checked.request;
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return reply({ ok: false, error: "busy" });
+  try {
+    const cache = CacheService.getScriptCache();
+
+    // Same phone and day again within 10 minutes: already saved, so don't save it twice
+    const repeatKey = "seen-" + request.phone + "-" + request.day;
+    if (cache.get(repeatKey)) return reply({ ok: true });
+
+    if (bookedDays().indexOf(request.day) !== -1) return reply({ ok: false, error: "booked" });
+
+    const hourKey = "count-" + Utilities.formatDate(new Date(), TIME_ZONE, "yyyyMMddHH");
+    const count = Number(cache.get(hourKey) || 0);
+    if (count >= MAX_REQUESTS_PER_HOUR) return reply({ ok: false, error: "busy" });
+
+    request.id = newId();
+    const row = saveRequest(request);
+    cache.put(hourKey, String(count + 1), 3700);
+    cache.put(repeatKey, "1", 600);
+
+    // The request is safe in the Sheet by now, so an email problem must not show the customer an error
+    try {
+      sendAlert(request);
+    } catch (err) {
+      console.error(err);
+      setCell(row, "Owner notes", "The email alert for this request did not send.");
+    }
+    return reply({ ok: true });
+  } catch (err) {
+    console.error(err);
+    return reply({ ok: false, error: "server" });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Checks every entry again here, because anyone can send anything to this address. */
+function checkRequest(input) {
+  if (!input || typeof input !== "object") return { error: "invalid" };
+  const text = (key, max) => String(input[key] == null ? "" : input[key]).trim().slice(0, max);
+  const bad = (field) => ({ error: "invalid", field: field });
+
+  if (text("website", 200)) return bad("website"); // spam trap
+  for (const key of ["place", "reach", "time"]) {
+    if (CHOICES[key].indexOf(text(key, 40)) === -1) return bad(key);
+  }
+  const request = {
+    place: text("place", 40),
+    reach: text("reach", 40),
+    time: text("time", 40),
+    name: text("name", 80).replace(/\s+/g, " "),
+    address: text("address", 200).replace(/\s+/g, " "),
+    notes: text("notes", 1000),
+    business: "",
+    size: "",
+  };
+  if (!request.name) return bad("name");
+  if (!request.address) return bad("address");
+
+  const digits = text("phone", 40).replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  if (digits.length !== 10) return bad("phone");
+  request.phone = digits;
+
+  if (request.place === "Business") {
+    request.business = text("business", 120).replace(/\s+/g, " ");
+    request.size = text("size", 40);
+    if (!request.business) return bad("business");
+    if (CHOICES.size.indexOf(request.size) === -1) return bad("size");
+  }
+
+  // A real day, after today, inside the months the website shows
+  request.day = text("day", 20);
+  const parts = request.day.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!parts) return bad("day");
+  const day = new Date(Date.UTC(+parts[1], +parts[2] - 1, +parts[3]));
+  if (day.toISOString().slice(0, 10) !== request.day) return bad("day");
+  const today = Utilities.formatDate(new Date(), TIME_ZONE, "yyyy-MM-dd");
+  const last = new Date(Date.UTC(+today.slice(0, 4), +today.slice(5, 7) + MONTHS_AHEAD, 0)).toISOString().slice(0, 10);
+  if (request.day <= today || request.day > last) return bad("day");
+
+  return { request: request };
+}
+
+/** Every date in the Calendar tab from today on, as 2027-01-05. Dates only, nothing else. */
+function bookedDays() {
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = book.getSheetByName("Calendar");
+  if (sheet.getLastRow() < 2) return [];
+  const zone = book.getSpreadsheetTimeZone();
+  const today = Utilities.formatDate(new Date(), TIME_ZONE, "yyyy-MM-dd");
+  const days = {};
+  sheet.getRange(2, columnOf(sheet, "Date"), sheet.getLastRow() - 1, 1).getValues().forEach((row) => {
+    if (Object.prototype.toString.call(row[0]) !== "[object Date]") return;
+    const day = Utilities.formatDate(row[0], zone, "yyyy-MM-dd");
+    if (day >= today) days[day] = true;
+  });
+  return Object.keys(days).sort();
+}
+
+/** Adds the request to the first empty row of the Requests tab, matching columns by their header. */
+function saveRequest(request) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Requests");
+  const values = {
+    "Received": Utilities.formatDate(new Date(), TIME_ZONE, "yyyy-MM-dd HH:mm:ss"),
+    "ID": request.id,
+    "Status": "New",
+    "Name": plain(request.name),
+    "Phone": phoneText(request.phone),
+    "Contact by": request.reach,
+    "Home or business": request.place,
+    "Business name": plain(request.business),
+    "Size": request.size,
+    "Address or ZIP": plain(request.address),
+    "Preferred day": request.day,
+    "Best time": request.time,
+    "Customer notes": plain(request.notes),
+  };
+  const row = sheet.getLastRow() + 1;
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  sheet.getRange(row, 1, 1, headers.length).setValues([headers.map((h) => (h in values ? values[h] : ""))]);
+  return row;
+}
+
+function sendAlert(request) {
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  const to = setting("Send alerts to");
+  if (!to) throw new Error("No alert email in the Settings tab");
+  const day = Utilities.formatDate(new Date(request.day + "T12:00:00Z"), "UTC", "EEEE, MMMM d");
+  const link = (request.reach === "Text" ? "sms:" : "tel:") + "+1" + request.phone;
+  const lines = [
+    ["Day", day],
+    ["Best time", request.time],
+    ["Name", request.name],
+    ["Phone", phoneText(request.phone)],
+    ["Contact by", request.reach],
+    ["Cleaning", request.place + (request.business ? ": " + request.business + " (" + request.size + ")" : "")],
+    ["Address or ZIP", request.address],
+    ["Notes", request.notes || "None"],
+  ];
+  const cell = "padding:8px 12px 8px 0;border-bottom:1px solid #eee3c4;vertical-align:top;";
+  const html =
+    '<div style="font:16px Arial,sans-serif;color:#2b2416;max-width:520px">' +
+    '<h2 style="margin:0 0 12px">New quote request</h2>' +
+    '<table style="border-collapse:collapse;width:100%">' +
+    lines.map((l) => '<tr><td style="' + cell + 'color:#6a624f">' + escapeHtml(l[0]) + '</td><td style="' + cell + '"><b>' +
+      escapeHtml(l[1]).replace(/\n/g, "<br>") + "</b></td></tr>").join("") +
+    "</table>" +
+    '<p style="margin:20px 0"><a href="' + link + '" style="display:inline-block;padding:12px 22px;border-radius:999px;background:#e2b13c;color:#2b2416;font-weight:bold;text-decoration:none">' +
+    request.reach + " " + phoneText(request.phone) + "</a></p>" +
+    '<p><a href="' + book.getUrl() + '" style="color:#8a6512">Open the Sheet</a> (request ' + request.id + ")</p></div>";
+  MailApp.sendEmail({
+    to: to,
+    subject: "New quote request: " + request.name + ", " + day,
+    body: lines.map((l) => l[0] + ": " + l[1]).join("\n") + "\n\nOpen the Sheet: " + book.getUrl() + "\nRequest " + request.id,
+    htmlBody: html,
+    name: "Golden Touch website",
+  });
+}
+
+/* Small helpers */
+
+function reply(data) {
+  return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function setting(name) {
+  const rows = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Settings").getDataRange().getValues();
+  const found = rows.filter((r) => r[0] === name)[0];
+  return found ? String(found[1]).trim() : "";
+}
+
+function columnOf(sheet, header) {
+  const index = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].indexOf(header);
+  if (index === -1) throw new Error("Column not found: " + header);
+  return index + 1;
+}
+
+function setCell(row, header, value) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Requests");
+  sheet.getRange(row, columnOf(sheet, header)).setValue(value);
+}
+
+function newId() {
+  return "GT-" + Utilities.getUuid().slice(0, 6).toUpperCase();
+}
+
+function phoneText(digits) {
+  return "(" + digits.slice(0, 3) + ") " + digits.slice(3, 6) + "-" + digits.slice(6);
+}
+
+/** Keeps typed text as text, so an entry like =1+1 can't run as a formula in the Sheet. */
+function plain(value) {
+  return /^[=+\-@']/.test(value) ? "'" + value : value;
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
