@@ -249,7 +249,7 @@ function syncCalendar(row, dateChanged) {
       "Request ID": id,
       "Customer": plain(String(get("Business name") || get("Name"))),
     };
-    calendar.appendRow(names.map((h) => (h in values ? values[h] : "")));
+    calendar.getRange(calendar.getLastRow() + 1, 1, 1, names.length).setValues([names.map((h) => (h in values ? values[h] : ""))]);
   }
   const clash = entries.some((r, i) => i > 0 && i !== found && dayOf(r[col("Date")]) === dayOf(date));
   const shown = Utilities.formatDate(date, zone, "EEEE, MMMM d");
