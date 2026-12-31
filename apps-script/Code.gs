@@ -1,7 +1,8 @@
 /**
  * Golden Touch: saves quote requests from the website to this Sheet, alerts the owner,
  * and emails the customer when a request is received and when it is accepted.
- * The website can only do two things here: send a request, and ask which days are booked.
+ * The website can only send a request and ask which days are booked. A phone with the owner's
+ * private app link can also ask for notifications (Push.gs).
  * It never receives names, phones or addresses.
  */
 const TIME_ZONE = "America/Chicago";
@@ -37,6 +38,7 @@ function doPost(e) {
   } catch (err) {
     return reply({ ok: false, error: "invalid" });
   }
+  if (input && input.app) return reply(addPhone(input));
 
   const checked = checkRequest(input);
   if (checked.error) return reply({ ok: false, error: checked.error, field: checked.field });

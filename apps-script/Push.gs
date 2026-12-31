@@ -1,19 +1,62 @@
 /**
  * Phone notifications for the owner app (standard Web Push, no outside service).
- * The owner app saves each phone in the hidden Devices tab. This file encrypts a short message for each one
+ * A phone asks to be added here and waits in the hidden Devices tab until the owner says yes in her app,
+ * which only opens for her Google account. This file encrypts a short message for each phone she said yes to
  * and hands it to that phone's push service (Apple, Google, Mozilla or Microsoft).
  * The private key is made here on first use and stays in this script's properties.
  */
 const PUSH_CONTACT = "https://xbased024.github.io/golden-touch/";
 const PUSH_HOSTS = /^https:\/\/(web\.push\.apple\.com|[a-z0-9-]+\.push\.apple\.com|fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.notify\.windows\.com)\//;
 
-/** Sends a notification to every saved phone, and forgets phones that turned notifications off. */
+// Fingerprint of the owner app's private ID. Only a phone that has her link can ask to be added.
+const APP_FINGERPRINT = "1fae84726a74bee04f4fc469b4e257f343047adcfa005569f94d7f8a220b3cc0";
+const PHONE_COLUMNS = ["Added", "Phone", "Endpoint", "Key", "Auth", "Last notification", "Turned on"];
+const MAX_WAITING_PHONES = 5;
+
+/** Puts a phone on the waiting list. It gets nothing until the owner turns it on in her app. */
+function addPhone(input) {
+  const text = (value) => String(value == null ? "" : value);
+  const print = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text(input.app).slice(0, 300)).map((b) => ((b + 256) % 256).toString(16).padStart(2, "0")).join("");
+  const phone = input.phone || {};
+  const endpoint = text(phone.endpoint), key = text(phone.key), auth = text(phone.auth);
+  if (print !== APP_FINGERPRINT || !PUSH_HOSTS.test(endpoint) || /\s/.test(endpoint) || endpoint.length > 1000 || !/^[\w-]{87}$/.test(key) || !/^[\w-]{22}$/.test(auth)) return { ok: false, error: "invalid" };
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { ok: false, error: "busy" };
+  try {
+    const book = SpreadsheetApp.getActiveSpreadsheet();
+    let sheet = book.getSheetByName("Devices");
+    if (!sheet) {
+      sheet = book.insertSheet("Devices", book.getNumSheets());
+      sheet.getRange(1, 1, sheet.getMaxRows(), PHONE_COLUMNS.length).setNumberFormat("@");
+      sheet.hideSheet();
+    }
+    sheet.getRange(1, 1, 1, PHONE_COLUMNS.length).setValues([PHONE_COLUMNS]);
+    const rows = sheet.getRange(1, 1, sheet.getLastRow(), PHONE_COLUMNS.length).getValues();
+    const known = rows.filter((r, i) => i && r[2] === endpoint)[0];
+    if (known) return { ok: true, on: known[6] === "Yes" };
+    const waiting = rows.map((r, i) => (i && r[6] !== "Yes" ? i + 1 : 0)).filter(Boolean);
+    if (waiting.length >= MAX_WAITING_PHONES) sheet.deleteRow(waiting[0]);
+    const name = (/^(iPhone|iPad|Android phone|computer)$/.exec(text(phone.name)) || ["phone"])[0];
+    const added = Utilities.formatDate(new Date(), TIME_ZONE, "MMM d, yyyy h:mm a");
+    sheet.getRange(sheet.getLastRow() + 1, 1, 1, PHONE_COLUMNS.length).setValues([[added, name, endpoint, key, auth, "", ""]]);
+    return { ok: true, on: false };
+  } catch (err) {
+    console.error(err);
+    return { ok: false, error: "server" };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Sends a notification to every phone the owner turned on, and forgets phones that turned notifications off. */
 function notifyPhones(title, body) {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Devices");
   if (!sheet || sheet.getLastRow() < 2) return;
-  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 5).getValues();
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, PHONE_COLUMNS.length).getValues();
   const message = JSON.stringify({ title: title, body: body });
   for (let i = rows.length - 1; i >= 0; i--) {
+    if (rows[i][6] !== "Yes") continue;
     const device = { endpoint: String(rows[i][2]), key: String(rows[i][3]), auth: String(rows[i][4]) };
     let result;
     try {

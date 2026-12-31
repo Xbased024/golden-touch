@@ -51,6 +51,7 @@
 </main>
 <main id="wait" hidden>
   <img src="icon-180.png" alt="" style="margin-inline:auto">
+  <p style="text-align:center" role="status">Opening…</p>
 </main>
 <main id="nothing" hidden>
   <img src="icon-180.png" alt="">
@@ -77,12 +78,7 @@
     return show("setup");
   }
 
-  // The phone's notification address also travels after the #, and the owner app asks before saving it
-  const go = (sub) => {
-    const { endpoint, keys } = sub ? sub.toJSON() : {};
-    const device = endpoint ? "#device=" + btoa(JSON.stringify({ endpoint, key: keys.p256dh, auth: keys.auth })).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") : "";
-    location.replace(app + device);
-  };
+  const go = () => location.replace(app);
   // iPhones only offer this when the page was opened from its Home Screen icon as a web app
   if (!("serviceWorker" in navigator && "PushManager" in window && "Notification" in window) || Notification.permission === "denied") return go();
 
@@ -103,28 +99,46 @@
     });
   };
 
-  if (Notification.permission === "granted") {
-    show("wait");
-    const late = new Promise((done) => setTimeout(done, 6000));
-    return go(await Promise.race([subscribe().catch(() => null), late]));
-  }
+  // Hands this phone's notification address to the Sheet, where it waits until the owner says yes in her app.
+  // It is sent on each opening until that yes, then this phone remembers it's done.
+  const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+  const keep = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
+  const register = async () => {
+    const { endpoint, keys } = (await subscribe()).toJSON();
+    if (read("gt-phone") === endpoint) return;
+    const name = (/iPhone|iPad|Android/.exec(navigator.userAgent) || ["computer"])[0].replace("Android", "Android phone");
+    const res = await fetch(window.GOLDEN_TOUCH.requestUrl, { method: "POST", body: JSON.stringify({ app: id, phone: { name, endpoint, key: keys.p256dh, auth: keys.auth } }) });
+    const answer = await res.json();
+    if (!answer.ok) throw new Error(answer.error);
+    if (answer.on) keep("gt-phone", endpoint);
+  };
+  const inTime = (work) => Promise.race([work, new Promise((_, late) => setTimeout(() => late(new Error("slow")), 20000))]);
 
-  const WEEK = 7 * 24 * 3600 * 1000;
-  let asked = 0;
-  try { asked = Number(localStorage.getItem("gt-not-now")) || 0; } catch {}
-  if (Date.now() - asked < WEEK) return go();
-
-  const button = document.getElementById("turn-on"), error = document.getElementById("notify-error");
+  const button = document.getElementById("turn-on"), error = document.getElementById("notify-error"), later = document.getElementById("later");
   const problem = (text) => { error.textContent = text; error.hidden = false; button.disabled = false; button.textContent = "Try again"; };
-  show("notify");
-  document.getElementById("later").onclick = () => { try { localStorage.setItem("gt-not-now", Date.now()); } catch {} go(); };
-  button.onclick = async () => {
+  const turnOn = async () => {
     error.hidden = true; button.disabled = true; button.textContent = "Turning on…";
     // Ask first, right after the tap, or the iPhone ignores it
     if ((await Notification.requestPermission()) !== "granted") return problem("Notifications are off for this app. You can allow them in Settings, under Notifications.");
-    try { go(await subscribe()); } catch { problem("That didn't work. Check your connection and try again."); }
+    try { await inTime(register()); go(); } catch (err) { console.error(err); problem("That didn't work. Check your connection and try again."); }
   };
-  ready.then(() => { button.disabled = false; }, () => { button.disabled = false; });
+  button.onclick = turnOn;
+
+  if (Notification.permission === "granted") {
+    show("wait");
+    try { await inTime(register()); return go(); } catch (err) { console.error(err); }
+    document.getElementById("wait").hidden = true;
+    show("notify");
+    later.textContent = "Open the app without them";
+    later.onclick = go;
+    return problem("Notifications aren't set up yet. Check your connection and try again.");
+  }
+
+  const WEEK = 7 * 24 * 3600 * 1000;
+  if (Date.now() - (Number(read("gt-not-now")) || 0) < WEEK) return go();
+  show("notify");
+  later.onclick = () => { keep("gt-not-now", Date.now()); go(); };
+  ready.catch(() => {}).then(() => { if (button.textContent !== "Turning on…") button.disabled = false; });
 })();
 </script>
 </body>

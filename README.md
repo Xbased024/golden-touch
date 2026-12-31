@@ -35,7 +35,7 @@ Customers get one email when their request arrives and one when its Status becom
 
 ## Phone notifications
 
-`owner/` asks the phone for permission, the owner app saves the phone in the Sheet's hidden Devices tab, and `apps-script/Push.gs` sends the notification when a request arrives or changes. The private key is created and kept in the script's properties. iPhones only allow this from the Home Screen icon with Open as Web App on.
+`owner/` asks the phone for permission and sends its notification address to the website's script, which puts it in the Sheet's hidden Devices tab. The phone gets nothing until the owner taps Turn on in her app. Then `apps-script/Push.gs` sends the notification when a request arrives or changes. The private key is created and kept in the script's properties. iPhones only allow this from the Home Screen icon with Open as Web App on.
 
 ## Changing the script
 

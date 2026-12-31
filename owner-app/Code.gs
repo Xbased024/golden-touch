@@ -20,6 +20,7 @@ function getState() {
   const calendar = table("Calendar");
   return {
     today: today(),
+    waiting: waitingPhones(),
     requests: requests.rows.filter((r) => r["ID"]).map((r) => ({
       id: String(r["ID"]),
       received: r["Received"] ? r.shown["Received"] : "",
@@ -171,28 +172,20 @@ function cancelEntry(key) {
 
 /* Phones that get notifications. The website's script sends them, this only saves where to send. */
 
-function hasDevice(endpoint) {
-  const sheet = book().getSheetByName("Devices");
-  return Boolean(sheet) && table("Devices").rows.some((r) => r["Endpoint"] === endpoint);
+/** Phones that asked for notifications and still need a yes. Push.gs in the website's script adds them. */
+function waitingPhones() {
+  if (!book().getSheetByName("Devices")) return [];
+  return table("Devices").rows.filter((r) => r["Endpoint"] && r["Turned on"] !== "Yes").map((r) => ({ name: String(r["Phone"]), endpoint: String(r["Endpoint"]) }));
 }
 
-function saveDevice(device) {
+function turnOnPhone(endpoint) {
   return change(() => {
-    const d = device || {};
-    const known = /^https:\/\/(web\.push\.apple\.com|[a-z0-9-]+\.push\.apple\.com|fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.notify\.windows\.com)\/\S+$/;
-    if (!known.test(d.endpoint) || d.endpoint.length > 1000 || !/^[\w-]{87}$/.test(d.key) || !/^[\w-]{22}$/.test(d.auth)) fail("This phone sent something unexpected, so it was not saved.");
-    if (!hasDevice(d.endpoint)) {
-      let sheet = book().getSheetByName("Devices");
-      if (!sheet) {
-        sheet = book().insertSheet("Devices", book().getNumSheets());
-        sheet.getRange(1, 1, 1, 6).setValues([["Added", "Phone", "Endpoint", "Key", "Auth", "Last notification"]]).setFontWeight("bold");
-        sheet.getRange(1, 1, sheet.getMaxRows(), 6).setNumberFormat("@");
-        sheet.hideSheet();
-      }
-      const row = [Utilities.formatDate(new Date(), TIME_ZONE, "MMM d, yyyy h:mm a"), String(d.phone || "Phone").replace(/[^\w ]/g, "").slice(0, 30), d.endpoint, d.key, d.auth, ""];
-      sheet.getRange(sheet.getLastRow() + 1, 1, 1, row.length).setValues([row]);
-    }
-    return "Notifications are on for this phone.";
+    const devices = book().getSheetByName("Devices") ? table("Devices") : { headers: [], rows: [] };
+    const r = devices.rows.filter((x) => x["Endpoint"] === endpoint)[0];
+    const column = devices.headers.indexOf("Turned on") + 1;
+    if (!r || !column) fail("That phone is not waiting any more. Open the app from its icon and try again.");
+    book().getSheetByName("Devices").getRange(r.row, column).setValue("Yes");
+    return "Notifications are on.";
   });
 }
 
