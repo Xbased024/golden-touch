@@ -246,6 +246,7 @@ dialog h2 { margin: 0 0 8px; font-size: 25px; overflow-wrap: anywhere; }
   }
 
   /* Pop-ups */
+  dialog.addEventListener("close", () => { if (state && !busy) draw(); });
   function ask({ title, text = "", fields = "", ok, plain, go, clash }) {
     dialog.innerHTML = `<form method="dialog"><h2 id="dialog-title">${esc(title)}</h2>${text ? `<p class="muted">${esc(text)}</p>` : ""}${fields}<p class="warn" hidden></p><p class="error" role="alert" hidden></p>
       <div class="row"><button class="btn ${plain ? "" : "gold"}" type="submit">${esc(ok)}</button><button class="btn" type="button" data-close>Go back</button></div></form>`;
@@ -276,11 +277,11 @@ dialog h2 { margin: 0 0 8px; font-size: 25px; overflow-wrap: anywhere; }
   const actions = {
     accept(b) {
       const r = state.requests.find((x) => x.id === b.dataset.id), who = first(r.name);
-      ask({ title: `Accept ${r.name}?`, text: `They asked for ${r.day ? long(r.day) + at(r.time) : "no set day"}. ${r.email ? who + " gets an email as soon as you accept." : ""}`, fields: dayTime(r.day >= state.today ? r.day : "", ""), clash: { id: r.id }, ok: "Accept", go: (v, btn) => save(btn, "acceptRequest", r.id, v.day, v.time) });
+      ask({ title: `Accept ${r.name}?`, text: `They asked for ${r.day ? long(r.day) + at(r.time) : "no set day"}. ${r.email ? who + " gets an email as soon as you accept." : ""}`, fields: dayTime(r.day >= state.today ? r.day : "", ""), clash: { id: r.id }, ok: "Accept", go: (v, btn) => save(btn, "acceptRequest", r.id, v.day, v.time, r.day, r.time) });
     },
     decline(b) {
       const r = state.requests.find((x) => x.id === b.dataset.id);
-      ask({ title: `Decline ${r.name}?`, text: "They won't get an email. Next, you can text or call to offer another day.", ok: "Decline", go: (v, btn) => save(btn, "declineRequest", r.id) });
+      ask({ title: `Decline ${r.name}?`, text: "They won't get an email. Next, you can text or call to offer another day.", ok: "Decline", go: (v, btn) => save(btn, "declineRequest", r.id, r.day, r.time) });
     },
     replied: (b) => save(b, "markReplied", b.dataset.id),
     reopen: (b) => save(b, "reopenRequest", b.dataset.id),

@@ -54,11 +54,12 @@ function getState() {
 
 /* What the owner can do. Each one saves to the Sheet, then returns a message and the fresh state. */
 
-function acceptRequest(id, day, time) {
+function acceptRequest(id, day, time, seenDay, seenTime) {
   return change(() => {
     needDay(day);
     const r = findRequest(id);
     if (r["Status"] !== "New") fail("This request was already answered.");
+    needSame(r, seenDay, seenTime);
     setRequest(r, { "Status": "Accepted", "Visit date": day, "Reply sent": "No" });
     removeEntries(id, "Quote visit", true);
     addEntry({ day: day, time: cleanTime(time), type: "Quote visit", id: id, customer: r["Business name"] || r["Name"] });
@@ -68,10 +69,11 @@ function acceptRequest(id, day, time) {
   });
 }
 
-function declineRequest(id) {
+function declineRequest(id, seenDay, seenTime) {
   return change(() => {
     const r = findRequest(id);
     if (r["Status"] !== "New") fail("This request was already answered.");
+    needSame(r, seenDay, seenTime);
     setRequest(r, { "Status": "Declined", "Reply sent": "No" });
     return "Declined. Let " + r["Name"] + " know when you can.";
   });
@@ -284,6 +286,11 @@ function table(name) {
     return r;
   });
   return { headers: headers, rows: rows };
+}
+
+/** A customer can change their request while it's open on the owner's screen. She must see the change before she answers. */
+function needSame(r, seenDay, seenTime) {
+  if (iso(r["Preferred day"]) !== seenDay || String(r["Best time"]) !== seenTime) fail(r["Name"] + " just changed this request. Tap Go back to see the new day and time.");
 }
 
 function findRequest(id, optional) {
